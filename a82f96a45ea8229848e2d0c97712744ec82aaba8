@@ -1,0 +1,45 @@
+lisa-addressed:
+---
+Comment (internal/inbox/server.go:106):
+**[Must-fix] CORE-TEST-001 · New behaviour without a test**
+
+`handleHook` maps `webhook.ErrInvalidTimestamp` to 400 (instead of 401), and the README documents `400` for invalid headers. No HTTP test sends a non-numeric `webhook-timestamp`: removing `|| errors.Is(err, webhook.ErrInvalidTimestamp)` leaves `go test ./internal/inbox/` green (checked by mutation in the workspace). `TestVerify` only covers the verifier's error value, not the status the sender sees.
+
+**Why:** Untested behaviour regresses silently and the next refactor removes it without anyone noticing.
+**Fix:** Add a `TestHookRejects` case that sends `webhook-timestamp: yesterday` (e.g. a `ts` override on `delivery`) and expects 400.
+
+<sub>ccf-review · a1049d7d2d37 · rules@567886e300eb</sub>
+Replies:
+**lisa implementation guidance:** Plan: add a `ts` override to the test `delivery` helper (signed over that raw value) and a `TestHookRejects` case `webhook-timestamp: yesterday` expecting 400.
+
+<!-- lisa-guidance-posted -->
+---
+Comment (README.md:7):
+**[Should-fix] CORE-DOC-001 · User-visible change without documentation**
+
+The README says the image is `ghcr.io/compliance-framework/demo-inbox:vX.Y.Z` and the run example pulls `:v0.1.0`. The release workflow this PR calls (`release-go-image.yml` at a7d631a, `release-tags --style image`) strips the tag prefix and publishes `X.Y.Z`, `X.Y`, `X` and `latest`, which is also what README line 73 and release.yml's own comment say. Anyone copying the `docker run` line (or local-dev wiring that follows the README) gets `manifest unknown`.
+
+**Why:** Operators and plugin authors learn about behaviour from docs and READMEs, not from diffs.
+**Fix:** Use `ghcr.io/compliance-framework/demo-inbox:X.Y.Z` on line 7 and `:0.1.0` in the `docker run` example on line 38.
+**Also at:** `README.md:38`
+
+<sub>ccf-review · c318bf89d9df · rules@567886e300eb</sub>
+Replies:
+**lisa implementation guidance:** Plan: README line 7 -> `:X.Y.Z`, docker run example -> `:0.1.0`.
+
+<!-- lisa-guidance-posted -->
+---
+Comment (internal/inbox/store.go:48):
+**[Must-fix] Dedupe on webhook-id alone and take the tab from the signed data.endpoint**
+
+Reviewer's decision on the dedupe question: follow design §3.2 and dedupe on `webhook-id` only. Keying on the URL path + `webhook-id` lets a captured delivery (every replay ingredient is on the detail page) be re-POSTed within 5 minutes to `/hooks/<another-name>` and stored as a second "signature verified" message, because the signature covers id, timestamp and body but not the path and all endpoints share one secret. For the same reason the endpoint tab should come from the signed payload's `data.endpoint`, not the unsigned path.
+
+**Why:** The reviewer settled the intent: per-endpoint keying is not needed, and it is what lets a replay under another endpoint name show up as a separate verified message with an attacker-chosen tab.
+**Fix:** Key `dedupeKey` (and `Store.Add`'s duplicate check) on `webhook-id` alone. Take the message's endpoint from the signed `data.endpoint`; reject (400) a delivery whose `data.endpoint` is missing or differs from the path segment. Add tests: the same delivery posted to two endpoint paths is stored once; a mismatched `data.endpoint` is rejected.
+**Severity basis:** no rule matched; decision tree: wrong behaviour or missing companion change.
+
+<sub>ccf-review · 14df39af0cdf · rules@567886e300eb</sub>
+Replies:
+**lisa implementation guidance:** Plan: `dedupeKey`/`Store.Add` key on webhook-id only. `handleHook` decodes the signed `data.endpoint` after verification and answers 400 if it is missing or differs from the path segment, before the store is touched; the message's endpoint is the signed value. So the same delivery re-posted to another path always gets 400 (mismatch), never a second message; a retry to the same path still gets 200 + the original Location. Tests over HTTP and on the store; README routes/security text updated.
+
+<!-- lisa-guidance-posted -->
