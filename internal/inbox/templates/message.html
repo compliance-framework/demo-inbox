@@ -1,0 +1,33 @@
+{{define "message"}}{{template "head" .}}<title>demo-inbox: message</title>
+</head>
+<body>
+{{with .Message}}
+<header>
+<p><a href="{{$.Root}}">← Inbox</a></p>
+<h1>{{.Summary.Type}}{{if .Summary.Transition}} · {{.Summary.Transition}}{{end}}</h1>
+</header>
+<main>
+<dl>
+<dt>Endpoint</dt><dd>{{.Endpoint}}</dd>
+<dt>Received</dt><dd>{{time .ReceivedAt}}{{if gt .Seen 1}} (seen ×{{.Seen}}, last {{time .LastSeenAt}}){{end}}</dd>
+<dt>Signature</dt><dd><span class="badge ok">signature verified</span></dd>
+<dt>Rule</dt><dd>{{.Summary.RuleName}}</dd>
+<dt>Action</dt><dd>{{.Summary.Action}}{{if .Summary.OnClear}} (on clear: {{.Summary.OnClear}}){{end}}</dd>
+<dt>Target</dt><dd>{{.Summary.Target}}</dd>
+<dt>State</dt><dd>{{.Summary.State}}</dd>
+<dt>Subjects</dt><dd>{{template "subject-links" .Summary.Subjects}}{{if .Summary.MoreSubjects}} (+{{.Summary.MoreSubjects}} more in the payload){{end}}</dd>
+<dt>Effect</dt><dd>{{if .Summary.EffectLink}}<a href="{{.Summary.EffectLink}}" rel="noopener noreferrer">Open in CCF</a>{{end}}</dd>
+</dl>
+<h2>Headers</h2>
+<table>
+<tbody>
+{{range .Headers}}<tr><th>{{.Name}}</th><td><code>{{.Value}}</code></td></tr>
+{{end}}</tbody>
+</table>
+<h2>Payload</h2>
+<pre>{{$.JSON}}</pre>
+</main>
+{{end}}
+</body>
+</html>
+{{end}}

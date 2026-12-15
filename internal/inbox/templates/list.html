@@ -1,0 +1,33 @@
+{{define "list"}}{{template "head" .}}<meta http-equiv="refresh" content="10">
+<title>demo-inbox</title>
+</head>
+<body>
+<header>
+<h1>Inbox</h1>
+<nav>{{range .Tabs}}<a href="{{$.Root}}{{if .Name}}?endpoint={{.Name}}{{end}}"{{if .Active}} class="active" aria-current="page"{{end}}>{{if .Name}}{{.Name}}{{else}}All{{end}}</a>{{end}}</nav>
+</header>
+<main>
+<p class="hint">{{len .Messages}} message(s), newest first. Keeps the latest {{.MaxMessages}} in memory; refreshes every 10 s.</p>
+{{if .Messages}}
+<table>
+<thead><tr><th>Received</th><th>Endpoint</th><th>Event</th><th>Rule</th><th>Target</th><th>Subjects</th><th>Signature</th><th>Effect</th></tr></thead>
+<tbody>
+{{range .Messages}}<tr>
+<td><a href="{{$.Root}}m/{{.ID}}">{{time .ReceivedAt}}</a></td>
+<td>{{.Endpoint}}</td>
+<td>{{.Summary.Type}}{{if .Summary.Transition}} · {{.Summary.Transition}}{{end}}</td>
+<td>{{.Summary.RuleName}}</td>
+<td>{{.Summary.Target}}</td>
+<td>{{template "subject-links" .Summary.Subjects}}{{if .Summary.MoreSubjects}} (+{{.Summary.MoreSubjects}} more){{end}}</td>
+<td><span class="badge ok">signature verified</span>{{if gt .Seen 1}} <span class="badge">seen ×{{.Seen}}</span>{{end}}</td>
+<td>{{if .Summary.EffectLink}}<a href="{{.Summary.EffectLink}}" rel="noopener noreferrer">Open in CCF</a>{{end}}</td>
+</tr>
+{{end}}</tbody>
+</table>
+{{else}}
+<p class="empty">No messages yet.</p>
+{{end}}
+</main>
+</body>
+</html>
+{{end}}

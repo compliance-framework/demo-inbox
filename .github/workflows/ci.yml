@@ -1,0 +1,41 @@
+# Shared go-service CI from compliance-framework/workflows, pinned to a release commit that
+# ccf-bump moves. The status checks to require are `ci / required` and
+# `release-checks / release-checks` (skipped, so passing, on non-release PRs). The image check
+# (fixable HIGH or CRITICAL vulnerabilities in the built image) runs outside them and gates nothing.
+name: ci
+
+on:
+  pull_request:
+    # closed: notify marks the PR's needs-human card handled and closes its CI incident.
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled, closed]
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  ci:
+    uses: compliance-framework/workflows/.github/workflows/ci-go-service.yml@a7d631a9ed7e52407825e03904b15ec6715c95dc # v1.10.0
+    with:
+      images: '[{"name":"demo-inbox","dockerfile":"Dockerfile","context":"."}]'
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      security-events: write
+    secrets: inherit
+
+  release-checks:
+    uses: compliance-framework/workflows/.github/workflows/release-checks.yml@a7d631a9ed7e52407825e03904b15ec6715c95dc # v1.10.0
+    permissions:
+      contents: read
+
+  notify:
+    needs: [ci, release-checks]
+    if: always()
+    uses: compliance-framework/workflows/.github/workflows/notify-failure.yml@a7d631a9ed7e52407825e03904b15ec6715c95dc # v1.10.0
+    with:
+      needs: ${{ toJSON(needs) }}
+    permissions:
+      contents: read
+    secrets: inherit
