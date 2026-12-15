@@ -1,0 +1,8 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="{{.Root}}static/style.css">
+{{end}}
+{{define "subject-links"}}{{range $i, $s := .}}{{if $i}}, {{end}}{{if $s.URL}}<a href="{{$s.URL}}" rel="noopener noreferrer">{{$s.Title}}</a>{{else}}{{$s.Title}}{{end}}{{end}}{{end}}
