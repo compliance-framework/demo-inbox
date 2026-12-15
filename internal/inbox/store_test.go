@@ -72,9 +72,12 @@ func TestStoreDeduplicatesOnWebhookID(t *testing.T) {
 	if n := len(s.List("")); n != 1 {
 		t.Fatalf("duplicate created a second message (%d stored)", n)
 	}
-	// The same webhook-id on another endpoint is a different message.
-	if _, dup := s.Add(msg(1, "audit")); dup {
-		t.Fatal("same webhook-id on another endpoint was deduplicated")
+	// The key is the webhook-id alone: the same id under another endpoint is a duplicate too.
+	if got, dup := s.Add(msg(1, "audit")); !dup || got.ID != "id1" || got.Endpoint != "inbox" {
+		t.Fatalf("same webhook-id on another endpoint = %+v dup=%v, want the inbox message", got, dup)
+	}
+	if n := len(s.List("")); n != 1 {
+		t.Fatalf("same webhook-id on another endpoint stored a second message (%d stored)", n)
 	}
 }
 

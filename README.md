@@ -4,17 +4,19 @@ Receives [effector-webhook](https://github.com/compliance-framework/effector-web
 verifies their [Standard Webhooks](https://www.standardwebhooks.com/) signature, keeps the latest
 in memory and shows them on a server-rendered page with no JavaScript. It runs as a container in
 each demo sandbox and in local-dev, behind the sandbox's own sign-in. Go standard library only.
-Image: `ghcr.io/compliance-framework/demo-inbox:vX.Y.Z`.
+Image: `ghcr.io/compliance-framework/demo-inbox:X.Y.Z`.
 
 ## Routes
 
 | Route | Does |
 | --- | --- |
-| `POST /hooks/{endpoint}` | Verifies the `v1` signature with `INBOX_WEBHOOK_SECRET` and stores the message: `201` with `Location: {INBOX_PUBLIC_URL}/m/{id}`. A repeated `webhook-id` (per endpoint) answers `200` with the same `Location` and bumps the message's **seen ×N**. Refused: `400` missing/invalid headers or non-JSON body, `401` no matching signature or timestamp over ±5 min, `413` body over 1 MiB |
+| `POST /hooks/{endpoint}` | Verifies the `v1` signature with `INBOX_WEBHOOK_SECRET` and stores the message under its signed `data.endpoint`: `201` with `Location: {INBOX_PUBLIC_URL}/m/{id}`. A repeated `webhook-id` (across all endpoints) answers `200` with the same `Location` and bumps the message's **seen ×N**. Refused: `400` missing/invalid headers, non-JSON body, or `data.endpoint` missing or not equal to `{endpoint}`, `401` no matching signature or timestamp over ±5 min, `413` body over 1 MiB |
 | `GET /`, `GET /m/{id}` | The list (newest first, a tab per endpoint, refreshes every 10 s) and one message (headers, pretty JSON). No auth: that is the proxy's job |
 | `GET /healthz` | `200 ok` |
 
-`{endpoint}` must match effector-webhook's endpoint names, `^[a-z0-9][a-z0-9-]{0,62}$`.
+`{endpoint}` must match effector-webhook's endpoint names, `^[a-z0-9][a-z0-9-]{0,62}$`, and the
+payload's signed `data.endpoint`: the path is not covered by the signature and every endpoint shares
+one secret, so a delivery re-posted to another path is refused (`400`) rather than stored twice.
 
 ## Configuration
 
@@ -35,7 +37,7 @@ export INBOX_WEBHOOK_SECRET="whsec_$(head -c 32 /dev/urandom | base64)"
 export INBOX_PUBLIC_URL=http://localhost:8080
 go run .   # http://localhost:8080/, loopback only
 
-docker run --rm --env-file webhook.env -p 127.0.0.1:8090:8080 ghcr.io/compliance-framework/demo-inbox:v0.1.0
+docker run --rm --env-file webhook.env -p 127.0.0.1:8090:8080 ghcr.io/compliance-framework/demo-inbox:0.1.0
 ```
 
 In local-dev, compose runs it as `inbox` with `127.0.0.1:8090:8080`, and effector-webhook posts
@@ -51,7 +53,8 @@ whole documents with emails and Slack IDs).
   from outside, and strips `Cookie` and `Authorization`. In local-dev it is open on
   `127.0.0.1:8090`, like the rest of the stack; the compose network can reach it.
 - **Only signed deliveries are stored.** Constant-time HMAC check; timestamps over ±5 minutes
-  are refused, which bounds replays; repeated ids are deduplicated.
+  are refused, which bounds replays; repeated `webhook-id`s are deduplicated whatever the path, and
+  the endpoint tab comes from the signed `data.endpoint`, not the URL.
 - **No script can run.** On the demo the inbox shares an origin with the signed-in CCF UI. Payload
   values go through `html/template` escaping, payload links are rendered only if absolute
   `http(s)`, and every response carries

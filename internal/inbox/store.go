@@ -16,7 +16,7 @@ type Header struct {
 // without locking; Body and Headers are never modified after Add.
 type Message struct {
 	ID         string // opaque, random: receipts stay unambiguous across restarts
-	Endpoint   string
+	Endpoint   string // the signed data.endpoint, equal to the path it was posted to
 	WebhookID  string
 	ReceivedAt time.Time
 	LastSeenAt time.Time
@@ -26,14 +26,14 @@ type Message struct {
 	Summary    Summary
 }
 
-// Store is an in-memory ring buffer of messages, deduplicated on endpoint + webhook-id.
+// Store is an in-memory ring buffer of messages, deduplicated on webhook-id alone.
 type Store struct {
 	mu    sync.RWMutex
 	ring  []*Message // len == capacity; nil slots are unused
 	next  int        // slot the next new message goes into
 	count int
 	byID  map[string]*Message
-	byKey map[string]*Message // endpoint + "\x00" + webhook-id
+	byKey map[string]*Message // webhook-id
 }
 
 // NewStore returns a Store holding at most capacity messages (capacity >= 1).
@@ -45,23 +45,20 @@ func NewStore(capacity int) *Store {
 	}
 }
 
-func dedupeKey(endpoint, webhookID string) string { return endpoint + "\x00" + webhookID }
-
-// Add stores m, evicting the oldest message when full. If a message with the same endpoint
-// and webhook-id is already stored, it bumps that message's Seen count instead, and returns
-// it with duplicate set.
+// Add stores m, evicting the oldest message when full. If a message with the same webhook-id
+// is already stored (whatever its endpoint), it bumps that message's Seen count instead, and
+// returns it with duplicate set.
 func (s *Store) Add(m Message) (stored Message, duplicate bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := dedupeKey(m.Endpoint, m.WebhookID)
-	if existing, ok := s.byKey[key]; ok {
+	if existing, ok := s.byKey[m.WebhookID]; ok {
 		existing.Seen++
 		existing.LastSeenAt = m.ReceivedAt
 		return *existing, true
 	}
 	if old := s.ring[s.next]; old != nil {
 		delete(s.byID, old.ID)
-		delete(s.byKey, dedupeKey(old.Endpoint, old.WebhookID))
+		delete(s.byKey, old.WebhookID)
 		s.count--
 	}
 	m.Seen = 1
@@ -69,7 +66,7 @@ func (s *Store) Add(m Message) (stored Message, duplicate bool) {
 	p := &m
 	s.ring[s.next] = p
 	s.byID[m.ID] = p
-	s.byKey[key] = p
+	s.byKey[m.WebhookID] = p
 	s.next = (s.next + 1) % len(s.ring)
 	s.count++
 	return m, false

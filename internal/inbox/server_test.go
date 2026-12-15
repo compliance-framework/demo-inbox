@@ -56,6 +56,7 @@ type delivery struct {
 	endpoint string
 	id       string
 	at       time.Time
+	ts       string // raw webhook-timestamp; overrides at when set
 	key      string
 	body     string
 }
@@ -75,9 +76,12 @@ func post(t *testing.T, h http.Handler, d delivery) *httptest.ResponseRecorder {
 		d.key = testKey
 	}
 	if d.body == "" {
-		d.body = samplePayload
+		d.body = payloadFor(d.endpoint)
 	}
-	ts := strconv.FormatInt(d.at.Unix(), 10)
+	ts := d.ts
+	if ts == "" {
+		ts = strconv.FormatInt(d.at.Unix(), 10)
+	}
 	req := httptest.NewRequest(http.MethodPost, "/hooks/"+d.endpoint, strings.NewReader(d.body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "ccf-effector-webhook/test")
@@ -88,6 +92,11 @@ func post(t *testing.T, h http.Handler, d delivery) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
+}
+
+// payloadFor returns samplePayload with data.endpoint set to endpoint.
+func payloadFor(endpoint string) string {
+	return strings.Replace(samplePayload, `"endpoint": "inbox"`, `"endpoint": "`+endpoint+`"`, 1)
 }
 
 func get(t *testing.T, h http.Handler, target string) *httptest.ResponseRecorder {
@@ -150,6 +159,10 @@ func TestHookRejects(t *testing.T) {
 		{name: "wrong secret", d: delivery{key: "another-fake-secret-not-the-one!"}, want: http.StatusUnauthorized},
 		{name: "stale timestamp", d: delivery{at: fixedNow.Add(-6 * time.Minute)}, want: http.StatusUnauthorized},
 		{name: "future timestamp", d: delivery{at: fixedNow.Add(6 * time.Minute)}, want: http.StatusUnauthorized},
+		{name: "non-numeric timestamp", d: delivery{ts: "yesterday"}, want: http.StatusBadRequest},
+		{name: "data.endpoint missing", d: delivery{body: `{"type":"effect.apply","data":{}}`}, want: http.StatusBadRequest},
+		{name: "data.endpoint not a string", d: delivery{body: `{"type":"effect.apply","data":{"endpoint":1}}`}, want: http.StatusBadRequest},
+		{name: "data.endpoint differs from path", d: delivery{endpoint: "audit", body: payloadFor("inbox")}, want: http.StatusBadRequest},
 		{name: "not JSON", d: delivery{body: "not json"}, want: http.StatusBadRequest},
 		{name: "too large", d: delivery{body: `"` + strings.Repeat("a", MaxBodyBytes) + `"`}, want: http.StatusRequestEntityTooLarge},
 		{name: "bad endpoint name", d: delivery{endpoint: "Not_Valid"}, want: http.StatusNotFound},
@@ -187,6 +200,23 @@ func TestHookRejects(t *testing.T) {
 	// GET on the hook route is not allowed.
 	if rec := get(t, h, "/hooks/inbox"); rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("GET /hooks/inbox = %d, want 405", rec.Code)
+	}
+}
+
+// TestHookReplayToAnotherPathStoredOnce re-posts a captured delivery to another endpoint path:
+// the path is not signed, so it is refused (400, data.endpoint mismatch) and stored once.
+func TestHookReplayToAnotherPathStoredOnce(t *testing.T) {
+	h := newTestServer(t, "https://demo.example.test/inbox", 10)
+	if rec := post(t, h, delivery{endpoint: "inbox"}); rec.Code != http.StatusCreated {
+		t.Fatalf("first delivery: status %d", rec.Code)
+	}
+	replay := post(t, h, delivery{endpoint: "audit", body: payloadFor("inbox")})
+	if replay.Code != http.StatusBadRequest || replay.Header().Get("Location") != "" {
+		t.Fatalf("replay to /hooks/audit: status %d Location %q, want 400 and none", replay.Code, replay.Header().Get("Location"))
+	}
+	list := get(t, h, "/").Body.String()
+	if strings.Count(list, `href="./m/`) != 1 || strings.Contains(list, "seen ×2") || strings.Contains(list, "?endpoint=audit") {
+		t.Errorf("list should show one inbox message seen once:\n%s", list)
 	}
 }
 
@@ -256,6 +286,7 @@ func TestHostilePayloadIsEscaped(t *testing.T) {
 	hostile := `{
   "type": "effect.apply<script>alert(1)</script>",
   "data": {
+    "endpoint": "inbox",
     "effector-action": "<img src=x onerror=alert(2)>",
     "effect": {
       "transition": "\"><script>alert(3)</script>",
@@ -365,7 +396,7 @@ func TestLinksWorkUnderPrefix(t *testing.T) {
 func TestEndpointFilter(t *testing.T) {
 	h := newTestServer(t, "", 10)
 	post(t, h, delivery{endpoint: "inbox", id: "msg_1"})
-	audit := strings.Replace(samplePayload, "Attestation signer failing", "Audit rule", 1)
+	audit := strings.Replace(payloadFor("audit"), "Attestation signer failing", "Audit rule", 1)
 	post(t, h, delivery{endpoint: "audit", id: "msg_2", body: audit})
 	body := get(t, h, "/?endpoint=audit").Body.String()
 	if !strings.Contains(body, "Audit rule") || strings.Contains(body, "Attestation signer failing") {

@@ -113,6 +113,17 @@ func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 		s.reject(w, r, endpoint, http.StatusBadRequest, "body is not JSON")
 		return
 	}
+	// The path is not signed and every endpoint shares one secret, so the tab comes from the
+	// signed data.endpoint. A delivery replayed to another path is refused here, before dedupe.
+	signed := signedEndpoint(body)
+	if signed == "" {
+		s.reject(w, r, endpoint, http.StatusBadRequest, "data.endpoint missing")
+		return
+	}
+	if signed != endpoint {
+		s.reject(w, r, endpoint, http.StatusBadRequest, "data.endpoint does not match the path")
+		return
+	}
 
 	headers := make([]Header, 0, len(keptHeaders))
 	for _, name := range keptHeaders {
@@ -140,6 +151,19 @@ func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusCreated)
+}
+
+// signedEndpoint returns the payload's data.endpoint, or "" if it is missing or not a string.
+func signedEndpoint(body []byte) string {
+	var p struct {
+		Data struct {
+			Endpoint string `json:"endpoint"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &p); err != nil {
+		return ""
+	}
+	return p.Data.Endpoint
 }
 
 // reject logs a refused delivery (never its body) and answers with a short reason.
