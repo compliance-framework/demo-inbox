@@ -1,0 +1,12 @@
+lisa-design:
+- Listen address is a 4th env var, INBOX_ADDR, defaulting to 127.0.0.1:8080 so a bare binary is never exposed; only the image sets :8080 (container-internal), and compose must publish 127.0.0.1:8090:8080. Design §3.2 lists only three vars; this is the minimal way to satisfy "never public by default" for both modes.
+- INBOX_PUBLIC_URL is optional: unset means no Location header (logged at startup). INBOX_WEBHOOK_SECRET is required and must be whsec_ + base64 of 24-64 bytes (same bound as effector-webhook).
+- Dedupe key is endpoint + webhook-id, only while the message is in the ring; a duplicate answers 200 (not 201) with the original Location and bumps seen xN. Replays are bounded by the ±5 min timestamp window, not by a separate seen-id set.
+- Message IDs are random (12 bytes hex), not a counter, so a receipt link from before a restart never points at a different message after it.
+- Status codes: 400 missing/invalid headers, non-JSON, webhook-id > 256 bytes; 401 bad signature or stale/future timestamp; 413 > 1 MiB; 404 invalid endpoint name (effector-webhook's pattern). effector-webhook does not retry 4xx in-call.
+- Payload summary is best-effort (any valid JSON is stored; fields of unexpected type are left empty). Payload links are rendered only if absolute http(s) with a host, on top of html/template's own URL filtering.
+- Only Content-Type, User-Agent and webhook-* headers are stored/shown; Cookie/Authorization are never kept even if a proxy forgets to strip them.
+- Relative links only (./, ../); verified by a test that serves the app through http.StripPrefix("/inbox") like Caddy handle_path and crawls every link.
+- INBOX_MAX_MESSAGES is capped at 10000 (bodies up to 1 MiB each).
+- No repo .golangci.yml: CI uses the shared base config from compliance-framework/workflows v1.10.0; lint verified locally against that file.
+- Image runs as uid 65532 (distroless nonroot), unlike api's image.
