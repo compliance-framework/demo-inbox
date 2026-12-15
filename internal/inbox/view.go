@@ -58,15 +58,15 @@ type payload struct {
 			Target struct {
 				Identity string `json:"identity"`
 			} `json:"target"`
+			Links struct {
+				UI string `json:"ui"`
+			} `json:"links"`
 			Trigger struct {
 				Subjects []struct {
 					Title string `json:"title"`
 					URL   string `json:"url"`
 				} `json:"subjects"`
 			} `json:"trigger"`
-			Links struct {
-				UI string `json:"ui"`
-			} `json:"links"`
 		} `json:"effect"`
 	} `json:"data"`
 }

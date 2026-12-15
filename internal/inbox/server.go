@@ -18,6 +18,7 @@ import (
 const (
 	// MaxBodyBytes is the largest webhook body accepted.
 	MaxBodyBytes = 1 << 20
+	// maxWebhookID bounds what a delivery adds to the dedupe index and the stored headers.
 	maxWebhookID = 256
 
 	// ContentSecurityPolicy allows no script at all, so even a missed escape can't run code on
