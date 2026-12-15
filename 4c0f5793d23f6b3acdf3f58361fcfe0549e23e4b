@@ -3,3 +3,6 @@ self-review pass 1:
 - CORE-TEST-001: added internal/inbox/view_test.go (subject cap +N more, best-effort decode with a mistyped field and a non-object body, safeURL table).
 - CORE-STYLE-001: commented why maxWebhookID exists.
 - CORE-SIZE-001: dismissed for the author (needs a human: size-exception label or split); listed under open questions in the PR body.
+
+lisa-selfreview:
+pass 2 (strict): approve. Re-read hook handler, store, templates, workflows, Dockerfile, README against §3.2. No new findings. CORE-SIZE-001 still open (1098 non-test lines, 1854 total) — question for reviewers.
