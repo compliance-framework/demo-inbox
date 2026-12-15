@@ -10,3 +10,9 @@ lisa-design:
 - INBOX_MAX_MESSAGES is capped at 10000 (bodies up to 1 MiB each).
 - No repo .golangci.yml: CI uses the shared base config from compliance-framework/workflows v1.10.0; lint verified locally against that file.
 - Image runs as uid 65532 (distroless nonroot), unlike api's image.
+
+lisa-selfreview:
+pass 1 (strict):
+- [must-fix] CORE-TEST-001 internal/inbox/view.go summarize: subject cap (+N more) and best-effort decoding untested.
+- [nit] CORE-STYLE-001 internal/inbox/server.go maxWebhookID: no stated reason for the 256-byte cap.
+- [blocker per ccfr] CORE-SIZE-001: 1801 counted lines incl. tests (~1095 excl. tests). Not fixable by the author without cutting spec'd scaffolding; left as an open question for reviewers (size-exception label vs. split). Lisa does not self-apply size-exception.
