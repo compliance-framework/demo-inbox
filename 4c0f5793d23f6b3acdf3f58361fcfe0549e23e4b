@@ -6,3 +6,6 @@ self-review pass 1:
 
 lisa-selfreview:
 pass 2 (strict): approve. Re-read hook handler, store, templates, workflows, Dockerfile, README against §3.2. No new findings. CORE-SIZE-001 still open (1098 non-test lines, 1854 total) — question for reviewers.
+
+lisa-design:
+- Superseded by reviewer decision (PR #1, design §3.2): dedupe key is webhook-id alone, not endpoint + webhook-id. The message's endpoint is the signed payload's data.endpoint; a delivery whose data.endpoint is missing or differs from the /hooks/{endpoint} path segment is refused with 400 before dedupe, so a captured delivery replayed to another path is never stored and never counted as a retry. Same path + same webhook-id still answers 200 with the original Location.
